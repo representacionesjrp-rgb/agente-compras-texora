@@ -18,7 +18,13 @@ export class TexoraClient {
   async start() {
     await fs.mkdir(this.artifacts, { recursive: true });
     this.browser = await chromium.launch({ headless: T.headless });
-    this.context = await this.browser.newContext({ locale: 'es-CL', viewport: { width: 1366, height: 900 } });
+    this.context = await this.browser.newContext({
+      locale: 'es-CL',
+      timezoneId: 'America/Santiago',
+      viewport: { width: 1366, height: 900 },
+      // El Chrome sin pantalla se anuncia como "HeadlessChrome"; usamos el agente de un Chrome normal.
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    });
     this.page = await this.context.newPage();
     this.page.setDefaultTimeout(30_000);
   }
@@ -49,6 +55,12 @@ export class TexoraClient {
   async login() {
     await this.page.goto(this.url('/iniciar-sesion?back=my-account'), { waitUntil: 'domcontentloaded' });
     if (await this.isLogged()) return;
+    const hasForm = await this.page.locator('#login-form input[name="email"]').first().isVisible({ timeout: 15_000 }).catch(() => false);
+    if (!hasForm) {
+      await this.snapshot('login-sin-formulario');
+      const info = await this.page.evaluate(() => `${document.title} | ${location.href} | ${document.body?.innerText.slice(0, 300).replace(/\s+/g, ' ')}`);
+      throw new Error(`No apareció el formulario de inicio de sesión de Texora: ${info}`);
+    }
     const form = this.page.locator('form#login-form, form:has(input[name="password"])').first();
     await form.locator('input[name="email"]').fill(T.email());
     await form.locator('input[name="password"]').fill(T.password());

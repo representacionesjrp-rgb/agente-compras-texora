@@ -69,6 +69,22 @@ app.post('/run/:token/:itemId', auth, (req, res) => {
   res.json({ queued: enqueue(req.params.itemId, opts) });
 });
 
+// Capturas de pantalla de la última ejecución (para revisar errores): /artifacts/<token>
+app.get('/artifacts/:token', auth, async (_req, res) => {
+  const fs = await import('node:fs/promises');
+  const path = await import('node:path');
+  const root = config.texora.artifactsDir;
+  const dirs = (await fs.readdir(root).catch(() => [])).sort().reverse().slice(0, 5);
+  const out = [];
+  for (const d of dirs) for (const f of (await fs.readdir(path.join(root, d))).filter((x) => x.endsWith('.png'))) out.push(`${d}/${f}`);
+  res.send(out.map((f) => `<p>${f}<br><img style="max-width:100%" src="/artifact/${_req.params.token}/${encodeURIComponent(f)}"></p>`).join(''));
+});
+app.get('/artifact/:token/:file', auth, (req, res) => {
+  const f = decodeURIComponent(req.params.file);
+  if (f.includes('..')) return res.sendStatus(400);
+  res.sendFile(f, { root: config.texora.artifactsDir });
+});
+
 app.get('/runs/:token', auth, (_req, res) => res.json(runs));
 
 app.listen(config.port, () => console.log(`agente-texora escuchando en :${config.port} (modo ${config.dryRun ? 'PRUEBA' : 'REAL'})`));
