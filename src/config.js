@@ -72,7 +72,7 @@ export const config = {
       llegaraBodega: 'LLegará de bodega',
       gestionarlo: 'Gestionarlo',
       porEntregarCheque: 'Por entregar cheque',
-      proveedorDespacha: 'Proveedor despacha',
+      proveedorDespacha: process.env.TIPO_DESPACHO_COMPRA || 'Revisarlo', // período de prueba: Jonathan revisa y cambia el estado
     },
     // Estados de "Compra IA" que indican que la línea todavía hay que comprarla.
     pendingCompraIA: (process.env.MONDAY_PENDING_COMPRA_IA || 'Por solicitar a bodega,')
