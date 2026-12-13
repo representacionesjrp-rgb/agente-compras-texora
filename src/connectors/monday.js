@@ -99,6 +99,7 @@ export async function applyResult(order, result) {
   }
 
   // 2) Compras 2026: un elemento TEXORA por cada orden de venta
+  const comprasItems = [];
   for (const o of result.orders) {
     const values = {
       [C.cCodigoCaja]: o.ov || 'REVISAR OV',
@@ -109,10 +110,11 @@ export async function applyResult(order, result) {
       [C.cUnidades]: o.units,
     };
     if (o.total != null) values[C.cValorPagado] = o.total;
-    await gql(
+    const created = await gql(
       `mutation($b:ID!, $g:String!, $v:JSON!) { create_item(board_id:$b, group_id:$g, item_name:"TEXORA", column_values:$v) { id } }`,
       { b: String(M.comprasBoard), g: M.comprasGroup, v: JSON.stringify(values) },
     );
+    comprasItems.push({ ov: o.ov, itemId: created.create_item.id });
   }
 
   // 3) Estado del pedido: Finalizada solo si se compró todo lo pendiente.
@@ -121,7 +123,7 @@ export async function applyResult(order, result) {
 
   // 4) Resumen como comentario en el pedido, para dejar trazabilidad.
   await postUpdate(order.id, summaryHtml(order, result, byId));
-  return { allBought };
+  return { allBought, comprasItems };
 }
 
 /** Si el agente falla antes de comprar, deja el pedido en "Falta comprar" con el motivo. */
@@ -142,4 +144,27 @@ export function summaryHtml(order, result, byId) {
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+}
+
+/** IDs de pedidos con Compra = "Cómpralo IA" (para el modo de revisión periódica, sin webhook). */
+export async function findTriggeredOrders() {
+  const data = await gql(
+    `query($b:[ID!], $c:String!, $v:[String]!) { boards(ids:$b) { items_page(limit:50, query_params:{rules:[{column_id:$c, compare_value:$v, operator:any_of}]}) { items { id name } } } }`,
+    { b: [String(M.pedidosBoard)], c: C.compra, v: [L.triggerCompra] },
+  );
+  return data.boards?.[0]?.items_page?.items || [];
+}
+
+/** Sube un archivo como actualización (update) de un elemento. */
+export async function uploadFileUpdate(itemId, body, filename, buffer) {
+  const upd = await gql(`mutation($i:ID!, $b:String!) { create_update(item_id:$i, body:$b) { id } }`, { i: String(itemId), b: body });
+  const form = new FormData();
+  form.append('query', 'mutation($file: File!, $u: ID!) { add_file_to_update(update_id: $u, file: $file) { id } }');
+  form.append('variables', JSON.stringify({ u: upd.create_update.id }));
+  form.append('map', JSON.stringify({ pdf: 'variables.file' }));
+  form.append('pdf', new Blob([buffer], { type: 'application/pdf' }), filename);
+  const res = await fetch('https://api.monday.com/v2/file', { method: 'POST', headers: { Authorization: M.token(), 'API-Version': M.apiVersion }, body: form });
+  const json = await res.json();
+  if (!res.ok || json.errors) throw new Error(`Monday file: ${JSON.stringify(json.errors || json).slice(0, 300)}`);
+  return json.data;
 }

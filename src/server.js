@@ -87,4 +87,27 @@ app.get('/artifact/:token/:file', auth, (req, res) => {
 
 app.get('/runs/:token', auth, (_req, res) => res.json(runs));
 
+// Modo revisión periódica (sirve cuando el agente corre en un PC sin URL pública).
+if (config.pollSeconds > 0) {
+  const { findTriggeredOrders } = await import('./connectors/monday.js');
+  const pollSeen = new Map();
+  const tick = async () => {
+    try {
+      for (const it of await findTriggeredOrders()) {
+        // No repetir un pedido ya procesado en las últimas 6 horas (en modo prueba el estado no cambia).
+        const last = pollSeen.get(it.id);
+        if (last && Date.now() - last < 6 * 3600e3) continue;
+        if (enqueue(it.id)) {
+          pollSeen.set(it.id, Date.now());
+          console.log(`[revisión] pedido ${it.name} en cola`);
+        }
+      }
+    } catch (e) {
+      console.error('[revisión] error', e.message);
+    }
+  };
+  setInterval(tick, config.pollSeconds * 1000);
+  tick();
+}
+
 app.listen(config.port, () => console.log(`agente-texora escuchando en :${config.port} (modo ${config.dryRun ? 'PRUEBA' : 'REAL'})`));

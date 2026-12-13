@@ -27,6 +27,15 @@ export const config = {
     artifactsDir: process.env.ARTIFACTS_DIR || '/tmp/agente-texora',
   },
 
+  mail: {
+    host: process.env.MAIL_IMAP_HOST || 'imap.gmail.com',
+    user: process.env.MAIL_USER || 'informacion@romans.cl',
+    waitMinutes: Number(process.env.MAIL_WAIT_MINUTES || 30),
+  },
+
+  // Revisión periódica de Monday (alternativa al webhook): cada N segundos busca pedidos en "Cómpralo IA". 0 = apagado.
+  pollSeconds: Number(process.env.MONDAY_POLL_SECONDS || 0),
+
   monday: {
     token: () => req('MONDAY_TOKEN'),
     apiUrl: 'https://api.monday.com/v2',
