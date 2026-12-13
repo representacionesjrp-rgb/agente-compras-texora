@@ -10,7 +10,9 @@
   "scripts": {
     "start": "node src/server.js",
     "run-pedido": "node src/cli.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "local": "node --env-file=.env src/server.js",
+    "prueba": "node --env-file=.env src/cli.js"
   },
   "dependencies": {
     "express": "^4.21.2",
