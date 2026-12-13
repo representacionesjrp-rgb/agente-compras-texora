@@ -41,6 +41,7 @@ export const config = {
     apiUrl: 'https://api.monday.com/v2',
     apiVersion: process.env.MONDAY_API_VERSION || '2025-04',
     pedidosBoard: Number(process.env.MONDAY_PEDIDOS_BOARD || 18412235410),
+    pedidosGroupEnProduccion: process.env.MONDAY_GRUPO_COMPRA || 'group_mm34ejha', // solo se compra el grupo "En Producción"
     comprasBoard: Number(process.env.MONDAY_COMPRAS_BOARD || 18394113476),
     comprasGroup: process.env.MONDAY_COMPRAS_GROUP || 'topics',
     cols: {

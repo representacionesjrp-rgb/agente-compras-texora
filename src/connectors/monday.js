@@ -28,13 +28,16 @@ const colNum = (item, id) => {
 export async function loadOrder(itemId) {
   const ids = [C.sexo, C.color, C.talla, C.unidades, C.tenemos, C.compraIA, C.codigoCaja, C.bodega];
   const data = await gql(
-    `query($id:[ID!], $cols:[String!]) { items(ids:$id) { id name board { id }
+    `query($id:[ID!], $cols:[String!]) { items(ids:$id) { id name board { id } group { id title }
         column_values(ids:["${C.compra}"]) { id text }
         subitems { id name board { id } column_values(ids:$cols) { id text } } } }`,
     { id: [String(itemId)], cols: ids },
   );
   const item = data.items?.[0];
   if (!item) throw new Error(`No existe el elemento ${itemId} en Monday`);
+  if (item.group?.id !== M.pedidosGroupEnProduccion) {
+    throw new Error(`El pedido ${item.name} está en el grupo "${item.group?.title}"; solo se compran pedidos del grupo "En Producción".`);
+  }
   const subitems = item.subitems || [];
   const lines = [];
   for (const s of subitems) {
@@ -149,10 +152,11 @@ function escapeHtml(s) {
 /** IDs de pedidos con Compra = "Cómpralo IA" (para el modo de revisión periódica, sin webhook). */
 export async function findTriggeredOrders() {
   const data = await gql(
-    `query($b:[ID!], $c:String!, $v:[String]!) { boards(ids:$b) { items_page(limit:50, query_params:{rules:[{column_id:$c, compare_value:$v, operator:any_of}]}) { items { id name } } } }`,
-    { b: [String(M.pedidosBoard)], c: C.compra, v: [L.triggerCompra] },
+    `query($b:[ID!], $g:[String], $c:String!, $v:[String]!) { boards(ids:$b) { groups(ids:$g) { items_page(limit:50, query_params:{rules:[{column_id:$c, compare_value:$v, operator:any_of}]}) { items { id name group { id } } } } } }`,
+    { b: [String(M.pedidosBoard)], g: [M.pedidosGroupEnProduccion], c: C.compra, v: [L.triggerCompra] },
   );
-  return data.boards?.[0]?.items_page?.items || [];
+  // Regla: solo se compran pedidos del grupo "En Producción"; los demás grupos se ignoran.
+  return (data.boards?.[0]?.groups?.[0]?.items_page?.items || []).filter((i) => i.group?.id === M.pedidosGroupEnProduccion);
 }
 
 /** Sube un archivo como actualización (update) de un elemento. */
