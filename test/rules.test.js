@@ -63,3 +63,20 @@ test('utilidades', () => {
   assert.equal(splitIntoOrders([b(3), b(3), b(3)], 6).length, 2);
   assert.equal(splitIntoOrders([b(3), b(3)], 0).length, 1);
 });
+
+import { pickCounterpart, counterpartQuery } from '../src/core/rules.js';
+test('versión del otro sexo', () => {
+  const cands = [
+    { title: 'Polera Polo DryFresh Smooth®  60% Algodón Manga Corta Mujer', sku: '02296' },
+    { title: 'POLERA POLO DRYFRESH MANGA CORTA MUJER 60% ALGODÓN 40% POLIÉSTER', sku: '02266' },
+    { title: 'Polera Polo Confort Spandex Manga Corta Mujer', sku: '02336' },
+    { title: 'POLERA POLO MANGA CORTA MUJER 80% ALGODÓN 20% POLIÉSTER', sku: '02076' },
+    { title: 'POLERA POLO MANGA CORTA MUJER 60% ALGODÓN 40% POLIÉSTER', sku: '02156' },
+  ];
+  assert.equal(pickCounterpart({ name: 'POLERA POLO 60% ALGODÓN MANGA CORTA HOMBRE', ref: '02136' }, cands, 'Mujer')?.sku, '02156');
+  assert.equal(pickCounterpart({ name: 'CAMISA TREVIRA LIGHT MANGA LARGA HOMBRE', ref: '06291' },
+    [{ title: 'BLUSA TREVIRA LIGHT MANGA LARGA MUJER', sku: '06301' }], 'Mujer')?.sku, '06301');
+  // DryFresh Smooth manga LARGA hombre no debe cambiarse por la manga CORTA mujer
+  assert.equal(pickCounterpart({ name: 'POLERA POLO DRYFRESH SMOOTH® 60% ALGODÓN MANGA LARGA HOMBRE', ref: '02306' }, cands, 'Mujer'), null);
+  assert.equal(counterpartQuery('POLERA POLO 60% ALGODÓN MANGA CORTA HOMBRE', 'Mujer'), 'POLERA POLO 60% ALGODON MANGA CORTA MUJER');
+});

@@ -2,7 +2,7 @@
 // Cualquier sistema (Monday hoy, "Sistema General" después) solo tiene que entregar las líneas y aplicar el resultado.
 import { config } from '../config.js';
 import { TexoraClient } from '../texora/client.js';
-import { groupByProduct, evaluateStock, codeCandidates, sexMatches, chunk } from './rules.js';
+import { groupByProduct, evaluateStock, codeCandidates, sexMatches, pickCounterpart, counterpartQuery, normalize } from './rules.js';
 
 const log = (...a) => console.log('[compra]', ...a);
 
@@ -44,9 +44,21 @@ export async function purchaseOrder({ pedido, lines, dryRun = config.dryRun }) {
         mark(ids, 'no_texora', { reason: `Código ${group.code} no está en texora.cl` });
         continue;
       }
+      let note = null;
       if (!sexMatches(group.sexo, product.name)) {
-        mark(ids, 'gestionarlo', { reason: `Sexo no coincide: Monday dice ${group.sexo}, Texora "${product.name}"` });
-        continue;
+        // El ejecutivo ingresó el código del otro sexo: buscar la versión correcta del mismo producto.
+        const cards = await client.searchCards(counterpartQuery(product.name, group.sexo));
+        const alt = pickCounterpart(product, cards, group.sexo);
+        const altProduct = alt ? await client.openProduct(alt.url) : null;
+        if (!altProduct || normalize(altProduct.ref) !== normalize(alt.sku)) {
+          mark(ids, 'gestionarlo', {
+            reason: `El código ${product.ref} es "${product.name}" pero Monday pide ${group.sexo} y no encontré una versión equivalente segura`,
+          });
+          continue;
+        }
+        note = `Se compró ${altProduct.ref} (${altProduct.name}) en vez de ${product.ref} porque Monday pide ${group.sexo}`;
+        log(note);
+        product = altProduct;
       }
       await client.openProduct(product.url);
       if (!(await client.selectColor(group.color))) {
@@ -59,7 +71,7 @@ export async function purchaseOrder({ pedido, lines, dryRun = config.dryRun }) {
         mark(ids, 'gestionarlo', { reason: `${product.ref} ${group.color}: ${ev.reason}` });
         continue;
       }
-      buyable.push({ product, color: group.color, items: ev.items });
+      buyable.push({ product, color: group.color, items: ev.items, note });
       log(`OK ${product.ref} ${group.color}`, ev.items.map((i) => `${i.size}x${i.qty}`).join(' '));
     }
 
@@ -79,7 +91,9 @@ export async function purchaseOrder({ pedido, lines, dryRun = config.dryRun }) {
           const co = await client.checkout({ dryRun });
           const units = batch.reduce((s, b) => s + b.items.reduce((x, i) => x + i.qty, 0), 0);
           result.orders.push({ ov: co.ov, total: co.total, neto: co.neto, iva: co.iva, lineIds, units, dryRun: co.dryRun });
-          mark(lineIds, 'comprado', { ov: co.ov });
+          for (const b of batch) {
+            mark(b.items.flatMap((i) => i.lineIds), 'comprado', { ov: co.ov, ref: b.product.ref, ...(b.note ? { reason: b.note } : {}) });
+          }
           if (dryRun) await client.clearCart();
         } catch (e) {
           log('error en la orden', e.message);

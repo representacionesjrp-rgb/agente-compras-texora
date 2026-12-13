@@ -78,6 +78,20 @@ export class TexoraClient {
     });
   }
 
+  /** Busca un texto y devuelve las tarjetas de resultado: [{title, sku, url}]. */
+  async searchCards(query) {
+    await this.page.goto(this.url(`/busqueda?controller=search&s=${encodeURIComponent(query)}`), {
+      waitUntil: 'domcontentloaded',
+    });
+    return this.page.evaluate(() =>
+      [...document.querySelectorAll('.js-product-miniature, .product-miniature')].map((a) => ({
+        title: (a.querySelector('.product-title, h3, h2')?.textContent || '').trim(),
+        sku: (a.textContent.match(/SKU\s*([0-9A-Z]+)/) || [])[1] || null,
+        url: (a.querySelector('a[href*=".html"]')?.href || '').split('#')[0],
+      })).filter((c) => c.url),
+    );
+  }
+
   /** Abre una ficha y devuelve nombre, referencia y colores disponibles. */
   async openProduct(url) {
     await this.page.goto(url, { waitUntil: 'domcontentloaded' });

@@ -123,3 +123,53 @@ export function parseCLP(text) {
 export function pedidoCode(itemName) {
   return String(itemName ?? '').split(' - ')[0].trim();
 }
+
+// ---------- Versión del otro sexo ----------
+// Los ejecutivos a veces ingresan el código de hombre para una prenda de mujer (o al revés).
+// Para encontrar la versión correcta se compara el nombre del producto sin sexo ni composición.
+const GENDER_WORDS = new Set(['HOMBRE', 'MUJER', 'UNISEX', 'MASCULINO', 'FEMENINO', 'DAMA', 'VARON']);
+const FABRIC_WORDS = new Set(['ALGODON', 'POLIESTER', 'SPANDEX', 'ELASTANO', 'VISCOSA', 'RAYON', 'LYCRA', 'Y', 'DE', 'CON']);
+const SYNONYMS = { BLUSA: 'CAMISA', 'M/L': 'MANGA LARGA', 'M/C': 'MANGA CORTA', ML: 'MANGA LARGA', MC: 'MANGA CORTA' };
+
+export function nameSignature(name) {
+  const tokens = normalize(name).replace(/[®™]/g, '').split(/\s+/).filter(Boolean)
+    .flatMap((t) => (SYNONYMS[t] || t).split(' '));
+  const words = new Set();
+  const pct = new Set();
+  for (const t of tokens) {
+    if (GENDER_WORDS.has(t) || FABRIC_WORDS.has(t)) continue;
+    if (/^\d+%$/.test(t)) pct.add(t);
+    else words.add(t);
+  }
+  return { words, pct };
+}
+
+/**
+ * Elige, entre candidatos de búsqueda, la versión del sexo pedido del mismo producto.
+ * Exige: sexo correcto, mismas 2 primeras cifras del código (misma familia), mismas palabras
+ * (sin sexo ni tela) y que la composición del original esté contenida. Si no hay exactamente uno, devuelve null.
+ * @param {{name:string, ref:string}} original
+ * @param {Array<{title:string, sku:string, url:string}>} candidates
+ * @param {string} wantSex 'Hombre' | 'Mujer'
+ */
+export function pickCounterpart(original, candidates, wantSex) {
+  const o = nameSignature(original.name);
+  const fam = String(original.ref || '').slice(0, 2);
+  const eqSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+  const matches = candidates.filter((c) => {
+    if (!c.sku || c.sku === original.ref) return false;
+    if (fam && !String(c.sku).startsWith(fam)) return false;
+    if (normalize(sexFromTexoraName(c.title)) !== normalize(wantSex)) return false;
+    const s = nameSignature(c.title);
+    return eqSet(o.words, s.words) && [...o.pct].every((p) => s.pct.has(p));
+  });
+  const unique = [...new Map(matches.map((m) => [m.sku, m])).values()];
+  return unique.length === 1 ? unique[0] : null;
+}
+
+/** Texto de búsqueda para la versión del otro sexo. */
+export function counterpartQuery(name, wantSex) {
+  const n = normalize(name).replace(/[®™]/g, '');
+  const swapped = n.replace(/\b(HOMBRE|MUJER|MASCULINO|FEMENINO)\b/g, normalize(wantSex));
+  return /\b(HOMBRE|MUJER)\b/.test(swapped) ? swapped : `${swapped} ${normalize(wantSex)}`;
+}
