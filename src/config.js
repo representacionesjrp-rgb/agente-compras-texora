@@ -67,7 +67,7 @@ export const config = {
     },
     labels: {
       triggerCompra: 'Cómpralo IA',
-      compraFinalizada: 'Finalizada',
+      compraFinalizada: process.env.COMPRA_OK_LABEL || 'Revisarlo',
       compraFalta: 'Falta comprar',
       llegaraBodega: 'LLegará de bodega',
       gestionarlo: 'Gestionarlo',
