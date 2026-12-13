@@ -97,6 +97,8 @@ export async function applyResult(order, result) {
       });
     } else if (r.status === 'gestionarlo') {
       await setColumns(order.subitemsBoardId, lineId, { [C.compraIA]: { label: L.gestionarlo } });
+      // Regla Jonathan: dejar el motivo corto y preciso en cada subelemento.
+      if (r.reason) await gql(`mutation($i:ID!, $b:String!) { create_update(item_id:$i, body:$b) { id } }`, { i: String(lineId), b: r.reason });
     }
     // 'no_texora' y 'error' no se tocan: quedan para compra manual.
   }
