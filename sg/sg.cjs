@@ -11,6 +11,8 @@
          Sin --todos solo trae las líneas pendientes (sin Código de caja). --bodega filtra por la columna Bodega.
      node sg/sg.cjs pedido <n° o id>            Un pedido (busca "7210" en el nombre) con todos sus subelementos.
      node sg/sg.cjs sub <idSub> '<json values>'  Cambia columnas de un subelemento, ej. '{"estado_compra":"LLegará de bodega","codigo_caja":"694199","bodega":"TEXORA"}'
+         "costo" (costo unitario NETO de la prenda) va a la columna privada Costo (priv/sub-<id>); Valor costo y Ganancia se calculan solos.
+         Requiere que el usuario "Agente comprador" esté en "quién ve" de la columna Costo; si no, el sistema lo ignora y se avisa.
      node sg/sg.cjs item <idPedido> '<json values>'  Cambia columnas de un pedido, ej. '{"estado_pago":"Revisarlo"}'
      node sg/sg.cjs compra '<json>'              Crea elemento en Compras 2026 (grupo Pedidos por recibir).
          {"proveedor":"TEXORA","caja":"694199","asociado":"7210","valor":22467,"unidades":4,"pago":"Por entregar cheque","despacho":"Revisarlo"}
@@ -73,6 +75,22 @@ async function pedido(q) {
   const subs = (await coll("subitems")).filter(s => s.parent === i.id).sort((a, b) => (a.order || 0) - (b.order || 0));
   return { ...itemView(i), subelementos: subs.map(subView) };
 }
+const PRIV_SUB = ["costo"];
+async function setSub(id, vals) {
+  const pub = { ...vals }, pv = {};
+  for (const k of PRIV_SUB) if (k in pub) { pv[k] = pub[k] === "" || pub[k] == null ? null : +pub[k]; delete pub[k]; }
+  const r = Object.keys(pub).length ? await setValues("subitems/" + id, pub) : { ok: true, ruta: "subitems/" + id, valores: {} };
+  if (Object.keys(pv).length) {
+    if (!(await getDoc("subitems/" + id))) throw new Error("No existe subitems/" + id);
+    await update("priv/sub-" + id, { values: pv });
+    const after = (await getDoc("priv/sub-" + id))?.values || {};
+    for (const k of Object.keys(pv)) {
+      if (after[k] !== pv[k]) throw new Error(`El Sistema General no guardó "${k}": el usuario Agente comprador no está en "quién ve" de esa columna.`);
+      r.valores[k] = after[k];
+    }
+  }
+  return r;
+}
 async function setValues(p, vals) {
   const cur = await getDoc(p); if (!cur) throw new Error("No existe " + p);
   await update(p, { values: vals, updatedAt: Date.now() });
@@ -90,7 +108,7 @@ async function main() {
   switch (cmd) {
     case "pedidos": return out(await pedidos(f));
     case "pedido": return out(await pedido(f._[0]));
-    case "sub": return out(await setValues("subitems/" + f._[0], json(f._[1])));
+    case "sub": return out(await setSub(f._[0], json(f._[1])));
     case "item": return out(await setValues("items/" + f._[0], json(f._[1])));
     case "compra-set": return out(await setValues("b/compras/items/" + f._[0], json(f._[1])));
     case "compra": {
